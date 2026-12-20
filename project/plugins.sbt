@@ -4,7 +4,7 @@ addSbtPlugin("org.scalameta" % "sbt-native-image" % "0.7.0")
 
 addSbtPlugin("com.eed3si9n" % "sbt-buildinfo" % "0.14.0")
 
-val sbtDevoopsVersion     = "3.9.0"
+val sbtDevoopsVersion     = "3.9.1"
 addSbtPlugin("io.kevinlee" % "sbt-devoops-scala"     % sbtDevoopsVersion)
 addSbtPlugin("io.kevinlee" % "sbt-devoops-sbt-extra" % sbtDevoopsVersion)
 addSbtPlugin("io.kevinlee" % "sbt-devoops-github"    % sbtDevoopsVersion)
