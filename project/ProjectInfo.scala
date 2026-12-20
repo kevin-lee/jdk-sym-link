@@ -24,7 +24,7 @@ object ProjectInfo {
 
     final val JustSemVerVersion = "1.4.0"
 
-    final val hedgehogVersion = "0.15.1"
+    final val hedgehogVersion = "0.16.0"
 
     final val justSysprocessVersion = "1.0.0"
 
