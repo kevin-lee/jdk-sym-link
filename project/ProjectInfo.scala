@@ -22,7 +22,7 @@ object ProjectInfo {
 
     final val ExtrasVersion = "0.57.0"
 
-    final val JustSemVerVersion = "1.4.0"
+    final val JustSemVerVersion = "1.5.0"
 
     final val hedgehogVersion = "0.15.1"
 
