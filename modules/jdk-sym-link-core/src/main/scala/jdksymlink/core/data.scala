@@ -66,7 +66,12 @@ object data {
     lazy val JavaBaseDirPath: JvmBaseDirPath = JvmBaseDirPath(s"$homeDir/.sdkman/candidates/java")
     lazy val javaBaseDirFile: File           = new File(JavaBaseDirPath.value)
 
-    val SdkManJdkPattern = """([\w]+)(?:\.([\w]+))?(?:\.([\w]+))?(?:\.([\w]+))?-([\w]+)""".r
+    /* <major>[.<minor>[.<patch>]][.<additional>]*[-<variant>][+<build>]-<vendor>
+     * e.g. 21.0.2-graalce, 21.0.13.1+2-tem, 11.0.33.1.1-amzn, 17.0.21.0-fx+3.1-zulu, 27.ea.22-open
+     * The minor and patch are captured only when they are numbers.
+     */
+    val SdkManJdkPattern: Regex =
+      """(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.\w+)*(?:[-+]\w+(?:\.\w+)*)*-\w+""".r
   }
 
   object Coursier {

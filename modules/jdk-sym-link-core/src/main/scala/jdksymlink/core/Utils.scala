@@ -47,16 +47,8 @@ object Utils {
 
   def extractSdkManJavaVersion(name: String): Option[NameAndVersion] =
     name match {
-      case SdkMan.SdkManJdkPattern(major, minor, patch, additional, name) =>
-        (
-          (
-            List(major) ++
-              Option(minor).toList ++
-              Option(patch).toList ++
-              Option(additional).toList
-          ).mkString(".") + "-" + name,
-          VerStr(major, Option(minor), Option(patch))
-        ).some
+      case SdkMan.SdkManJdkPattern(major, minor, patch) =>
+        (name, VerStr(major, Option(minor), Option(patch))).some
       case _ =>
         none[NameAndVersion]
     }
