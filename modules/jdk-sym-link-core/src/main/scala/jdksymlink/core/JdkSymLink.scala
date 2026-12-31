@@ -144,11 +144,11 @@ object JdkSymLink {
       names: List[JdkByCs | (JvmBaseDirPath, NameAndVersion)]
     ): F[Option[JdkByCs | (JvmBaseDirPath, NameAndVersion)]] = {
       def getAnswer(length: Int): F[Option[Int]] = for {
-        choice <- readLn
-        answer <- choice match {
-                    case "c" | "C" =>
+        input  <- readLn
+        answer <- Option(input) match {
+                    case None | Some("c") | Some("C") =>
                       effectOf(none[Int])
-                    case _ =>
+                    case Some(choice) =>
                       if (isNonNegativeNumber(choice) && choice.toInt < length)
                         effectOf(choice.toInt.some)
                       else
