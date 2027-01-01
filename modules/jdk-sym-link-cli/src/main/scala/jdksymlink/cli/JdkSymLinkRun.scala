@@ -38,7 +38,7 @@ object JdkSymLinkRun {
           .slink(
             javaVersion,
             NonEmptyList.of(
-              (DefaultJdk.JavaBaseDirPath, Utils.extractVersion),
+              (DefaultJdk.JavaBaseDirPath, Utils.extractJdkVersion(DefaultJdk.javaBaseDirFile)),
               (SdkMan.JavaBaseDirPath, Utils.extractSdkManJavaVersion)
             ),
             DefaultJdk.javaBaseDirFile

@@ -54,8 +54,21 @@ object data {
 
     val Before9Pattern: Regex              = """[^-]+1\.(\d)\.(\d)_(\d+)\.jdk$""".r
     val Before9AdoptOpenJdkPattern: Regex  = """adoptopenjdk-(\d+)\.jdk$""".r
-    val From9Pattern: Regex                = """[^-]+-(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-[^\.]+)?\.jdk$""".r
+    /* The additional components are captured with their dots, e.g. .1 of jdk-11.0.16.1.jdk */
+    val From9Pattern: Regex                =
+      """[^-]+-(\d+)(?:\.(\d+))?(?:\.(\d+))?((?:\.\d+)*)(?:-[^\.]+)?\.jdk$""".r
     val From9PatternWithOnlyVersion: Regex = """^jdk-(\d+)\.jdk$""".r
+
+    val ReleaseFilePath: String = "Contents/Home/release"
+
+    /* e.g. JAVA_VERSION="11.0.16.1" in the release file */
+    val ReleaseJavaVersionPattern: Regex = """JAVA_VERSION="?([^"]+)"?""".r
+
+    /* e.g. 1.8.0_292 */
+    val ReleaseBefore9Pattern: Regex = """1\.(\d+)(?:\.(\d+))?(?:_(\d+))?(?:-.*)?""".r
+
+    /* e.g. 17, 11.0.16.1. The additional components are captured with their dots. */
+    val ReleaseFrom9Pattern: Regex = """(\d+)(?:\.(\d+))?(?:\.(\d+))?((?:\.\d+)*)(?:-.*)?""".r
   }
 
   object SdkMan {
