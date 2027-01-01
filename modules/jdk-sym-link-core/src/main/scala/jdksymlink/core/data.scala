@@ -109,7 +109,7 @@ object data {
     given verStrOrdering: Ordering[VerStr] with {
       def compare(x: VerStr, y: VerStr): Int = (x, y) match {
         case (VerStr(v1, m1, mn1), VerStr(v2, m2, mn2)) =>
-          val v = v1.toInt.compare(v2.toInt)
+          val v = BigInt(v1).compare(BigInt(v2))
           if (v != 0) {
             v
           } else {
@@ -137,7 +137,7 @@ object data {
                 -1
 
               case ((Some(major1), None), (Some(major2), Some(_))) =>
-                val m = major1.toInt.compareTo(major2.toInt)
+                val m = BigInt(major1).compareTo(BigInt(major2))
                 if (m === 0)
                   -1
                 else
@@ -147,28 +147,28 @@ object data {
                 1
 
               case ((Some(major1), Some(_)), (Some(major2), None)) =>
-                val m = major1.toInt.compareTo(major2.toInt)
+                val m = BigInt(major1).compareTo(BigInt(major2))
                 if (m === 0)
                   1
                 else
                   m
 
               case ((None, Some(minor1)), (None, Some(minor2))) =>
-                minor1.toInt.compareTo(minor2.toInt)
+                BigInt(minor1).compareTo(BigInt(minor2))
 
               case ((Some(major1), None), (Some(major2), None)) =>
-                major1.toInt.compare(major2.toInt)
+                BigInt(major1).compare(BigInt(major2))
 
               case ((Some(major1), Some(minor1)), (Some(major2), Some(minor2))) =>
-                val majorInt1 = major1.toInt
-                val majorInt2 = major2.toInt
-                val minorInt1 = minor1.toInt
-                val minorInt2 = minor2.toInt
-                val major     = majorInt1.compare(majorInt2)
+                val majorNumber1 = BigInt(major1)
+                val majorNumber2 = BigInt(major2)
+                val minorNumber1 = BigInt(minor1)
+                val minorNumber2 = BigInt(minor2)
+                val major        = majorNumber1.compare(majorNumber2)
                 if (major != 0)
                   major
                 else
-                  minorInt1.compare(minorInt2)
+                  minorNumber1.compare(minorNumber2)
             }
 
           }
