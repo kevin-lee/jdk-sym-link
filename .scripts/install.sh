@@ -12,9 +12,6 @@ echo ">>> macOS.major_version=$major_version"
 
 # Determine which macOS binary version to use
 case "$major_version" in
-  14)
-    app_bin_suffix_version="14"
-    ;;
   15)
     app_bin_suffix_version="15"
     ;;
@@ -32,7 +29,7 @@ case "$major_version" in
       echo ">>> macOS ${major_version} has no dedicated binary. Falling back to macOS 26 binary."
       app_bin_suffix_version="26"
     else
-      echo "Unsupported macOS version: $major_version. This app requires macOS 14 or later."
+      echo "Unsupported macOS version: $major_version. This app requires macOS 15 or later."
       echo "You can use the JVM version instead by running .scripts/install-jvm.sh"
       exit 1
     fi
