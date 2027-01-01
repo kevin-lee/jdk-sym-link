@@ -42,10 +42,31 @@ object JdkSymLinkSpec extends Properties {
       "slink should still select a valid JDK after an invalid answer",
       testSelection("n\n1\nn\n", 1, 1)
     ),
+    example(
+      "slink should still ask again after Int.MaxValue or a number with a sign",
+      Result.all(List("2147483647\n", "+1\n").map(testCancellation(_, 1)))
+    ),
+    example(
+      "slink should still select a valid JDK when the number has leading zeros",
+      Result.all(
+        List(("00\nn\n", 0), ("000000000000001\nn\n", 1)).map((input, index) => testSelection(input, index, 0))
+      )
+    ),
+    example(
+      "slink should ask again after a number larger than Int.MaxValue",
+      Result.all(tooLargeNumbers.map(number => testCancellation(s"$number\nc\n", 1)))
+    ),
+    example(
+      "slink should select a valid JDK after a number larger than Int.MaxValue",
+      Result.all(tooLargeNumbers.map(number => testSelection(s"$number\n1\nn\n", 1, 1)))
+    ),
   )
 
   private val jdkNames     = List("21.0.2-tem", "21.0.13-tem")
   private val retryMessage = "Please enter a number on the list:"
+
+  /* Int.MaxValue + 1, the number in issue #625 and Long.MaxValue + 1 */
+  private val tooLargeNumbers = List("2147483648", "99999999999", "9223372036854775808")
 
   private def testCancellation(input: String, expectedRetries: Int): Result =
     withJdks { (source, target) =>
