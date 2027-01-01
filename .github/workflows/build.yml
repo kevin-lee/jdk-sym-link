@@ -104,13 +104,11 @@ jobs:
           echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
           echo "JVM_OPTS=${JVM_OPTS}"
           echo "SBT_OPTS=${SBT_OPTS}"
-          echo 'sbt clean test universal:packageBin'
+          echo 'sbt "clean; test; Universal/packageBin"'
           sbt \
-            clean \
-            test \
-            universal:packageBin
+            "clean; test; Universal/packageBin"
           
-          cd modules/jdk-sym-link-cli/target/universal
+          cd target/out/jvm/scala-*/jdk-sym-link-cli/universal
           ls -l ${{ matrix.run-binary }}-*.zip
           unzip ${{ matrix.run-binary }}-*.zip
           rm ${{ matrix.run-binary }}-*.zip
@@ -156,30 +154,31 @@ jobs:
           echo "SBT_OPTS=${SBT_OPTS}"
           
           sbt \
-            clean \
-            test \
-            nativeImage
+            "clean; test; nativeImage"
+
+          CLI_TARGET_DIR="$(echo target/out/jvm/scala-*/jdk-sym-link-cli)"
+          echo "CLI_TARGET_DIR=${CLI_TARGET_DIR}"
 
           rm -f */target/scala-*/*.jar
 
           echo "-----"
           echo "List target:"
-          ls -lGh modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/
+          ls -lGh ${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/
           
           echo "-----"
           echo "Rename ${{ matrix.run-binary }} to $APP_BIN_NAME"
-          mv modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/${{ matrix.run-binary }} modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME
+          mv ${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/${{ matrix.run-binary }} ${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME
           
           echo "-----"
           echo "List target:"
-          ls -lGh modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/
+          ls -lGh ${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/
 
           echo "-----"
           echo "$APP_BIN_NAME --help"
-          sh -c "modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME --help"
+          sh -c "${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME --help"
           
           echo "$APP_BIN_NAME list --help"
-          sh -c "modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME list --help"
+          sh -c "${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME list --help"
           
           echo "$APP_BIN_NAME slink --help"
-          sh -c "modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME slink --help"
+          sh -c "${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/$APP_BIN_NAME slink --help"

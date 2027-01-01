@@ -69,8 +69,8 @@ lazy val jdkSymLink = (project in file("."))
     name := props.ProjectNamePrefix,
     /* GitHub Release { */
     devOopsPackagedArtifacts := List(
-      s"modules/${props.RepoName}-cli/target/native-image/${name.value}-cli-*",
-      s"modules/${props.RepoName}-cli/target/universal/${name.value}*.zip",
+      s"target/out/jvm/scala-${props.ProjectScalaVersion}/${props.RepoName}-cli/native-image/${name.value}-cli-*",
+      s"target/out/jvm/scala-${props.ProjectScalaVersion}/${props.RepoName}-cli/universal/${name.value}*.zip",
     ),
     /* } GitHub Release */
   )

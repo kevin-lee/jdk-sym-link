@@ -23,9 +23,7 @@ then
     -J-XX:MaxMetaspaceSize=1024m \
     -J-Xmx2048m \
     -v \
-    clean \
-    test \
-    packagedArtifacts
+    "clean; test; packagedArtifacts"
 else
 #    sbt -J-Xmx2048m ++${scala_version}! -v clean coverage test coverageReport coverageAggregate package
 #    sbt -J-Xmx2048m ++${scala_version}! -v coveralls
@@ -33,9 +31,7 @@ else
     -J-XX:MaxMetaspaceSize=1024m \
     -J-Xmx2048m \
     -v \
-    clean \
-    test \
-    package
+    "clean; test; package"
 fi
 
 

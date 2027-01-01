@@ -47,14 +47,15 @@ jobs:
           echo "SBT_OPTS=${SBT_OPTS}"
           
           sbt \
-            clean \
-            test \
-            nativeImage
+            "clean; test; nativeImage"
+
+          CLI_TARGET_DIR="$(echo target/out/jvm/scala-*/jdk-sym-link-cli)"
+          echo "CLI_TARGET_DIR=${CLI_TARGET_DIR}"
 
           rm -f */target/scala-*/*.jar
 
-          ls -lGh modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/
-          sh -c "modules/jdk-sym-link-cli/target/${{ env.GRAALVM_BIN_DIR_NAME }}/${{ matrix.run-binary }} --help"
+          ls -lGh ${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/
+          sh -c "${CLI_TARGET_DIR}/${{ env.GRAALVM_BIN_DIR_NAME }}/${{ matrix.run-binary }} --help"
 
           sbt \
             -J-XX:MaxMetaspaceSize=1024m \
