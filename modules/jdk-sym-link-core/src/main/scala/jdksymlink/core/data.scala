@@ -69,9 +69,14 @@ object data {
     /* <major>[.<minor>[.<patch>]][.<additional>]*[-<variant>][+<build>]-<vendor>
      * e.g. 21.0.2-graalce, 21.0.13.1+2-tem, 11.0.33.1.1-amzn, 17.0.21.0-fx+3.1-zulu, 27.ea.22-open
      * The minor and patch are captured only when they are numbers.
+     * The additional components are captured with their dots (.1.1), the variant without the first hyphen (fx),
+     * and the build without the plus sign (3.1).
      */
-    val SdkManJdkPattern: Regex =
-      """(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.\w+)*(?:[-+]\w+(?:\.\w+)*)*-\w+""".r
+    val SdkManJdkPattern: Regex = {
+      val part    = """\w+(?:\.\w+)*"""
+      val numbers = """(\d+)(?:\.(\d+))?(?:\.(\d+))?"""
+      s"""$numbers((?:\\.\\w+)*)(?:-($part(?:-$part)*))?(?:\\+($part(?:[-+]$part)*))?-\\w+""".r
+    }
   }
 
   object Coursier {
@@ -91,87 +96,74 @@ object data {
 
   type NameAndVersion = (String, VerStr)
 
+  /** @param additional the components after the patch, e.g. List("1", "1") of 11.0.33.1.1
+    */
   final case class VerStr(
     major: String,
     minor: Option[String],
-    patch: Option[String]
+    patch: Option[String],
+    additional: List[String],
+    variant: Option[VerStr.Variant],
+    build: Option[VerStr.Build]
   ) derives CanEqual,
         Eq,
         Show
 
   object VerStr {
 
+    /** e.g. fx of 17.0.21.0-fx+3.1 */
+    type Variant = Variant.Type
+    object Variant extends Newtype[String], CatsEqShow[String]
+
+    /** e.g. 3.1 of 17.0.21.0-fx+3.1 */
+    type Build = Build.Type
+    object Build extends Newtype[String], CatsEqShow[String]
+
+    def majorMinorPatch(major: String, minor: Option[String], patch: Option[String]): VerStr =
+      VerStr(major, minor, patch, List.empty, none, none)
+
     given renderVerStr: Render[VerStr] with {
-      def render(verStr: VerStr): String =
-        s"${verStr.major}${verStr.minor.fold("")("." + _)}${verStr.patch.fold("")("." + _)}"
+      def render(verStr: VerStr): String = {
+        val components = (verStr.major :: verStr.minor.toList ++ verStr.patch.toList ++ verStr.additional).mkString(".")
+        val variant    = verStr.variant.fold("")("-" + _.value)
+        val build      = verStr.build.fold("")("+" + _.value)
+        s"$components$variant$build"
+      }
     }
 
-    given verStrOrdering: Ordering[VerStr] with {
-      def compare(x: VerStr, y: VerStr): Int = (x, y) match {
-        case (VerStr(v1, m1, mn1), VerStr(v2, m2, mn2)) =>
-          val v = BigInt(v1).compare(BigInt(v2))
-          if (v != 0) {
-            v
-          } else {
+    /* The order of the cases is the order of the parts.
+     * Text is before the end, so an early access build is before the release: 28.0.0.0+ea.29, 28.0.0.0, 28.0.0.0+36
+     */
+    private enum Part derives CanEqual {
+      case Text(value: String)
+      case End
+      case Number(value: BigInt)
+    }
 
-            ((m1, mn1), (m2, mn2)) match {
-              case ((None, None), (None, None)) =>
-                0
-              case ((None, None), (Some(_), Some(_))) =>
-                -1
-              case ((None, None), (None, Some(_))) =>
-                -1
-              case ((None, None), (Some(_), None)) =>
-                -1
-              case ((Some(_), Some(_)), (None, None)) =>
-                1
-              case ((None, Some(_)), (None, None)) =>
-                1
-              case ((Some(_), None), (None, None)) =>
-                1
-              case ((Some(_), None), (None, Some(_))) =>
-                1
-              case ((None, Some(_)), (Some(_), None)) =>
-                -1
-              case ((None, Some(_)), (Some(_), Some(_))) =>
-                -1
+    private object Part {
+      def fromStrings(parts: List[String]): List[Part] =
+        parts.map(part => if part.forall(_.isDigit) then Number(BigInt(part)) else Text(part)) :+ End
 
-              case ((Some(major1), None), (Some(major2), Some(_))) =>
-                val m = BigInt(major1).compareTo(BigInt(major2))
-                if (m === 0)
-                  -1
-                else
-                  m
+      given partOrdering: Ordering[Part] with {
+        def compare(x: Part, y: Part): Int = (x, y) match {
+          case (Text(a), Text(b)) => a.compare(b)
+          case (Number(a), Number(b)) => a.compare(b)
+          case (Text(_) | End | Number(_), Text(_) | End | Number(_)) => x.ordinal.compare(y.ordinal)
+        }
+      }
+    }
 
-              case ((Some(_), Some(_)), (None, Some(_))) =>
-                1
-
-              case ((Some(major1), Some(_)), (Some(major2), None)) =>
-                val m = BigInt(major1).compareTo(BigInt(major2))
-                if (m === 0)
-                  1
-                else
-                  m
-
-              case ((None, Some(minor1)), (None, Some(minor2))) =>
-                BigInt(minor1).compareTo(BigInt(minor2))
-
-              case ((Some(major1), None), (Some(major2), None)) =>
-                BigInt(major1).compare(BigInt(major2))
-
-              case ((Some(major1), Some(minor1)), (Some(major2), Some(minor2))) =>
-                val majorNumber1 = BigInt(major1)
-                val majorNumber2 = BigInt(major2)
-                val minorNumber1 = BigInt(minor1)
-                val minorNumber2 = BigInt(minor2)
-                val major        = majorNumber1.compare(majorNumber2)
-                if (major != 0)
-                  major
-                else
-                  minorNumber1.compare(minorNumber2)
-            }
-
-          }
+    given verStrOrdering: Ordering[VerStr] = {
+      import scala.math.Ordering.Implicits.seqOrdering
+      Ordering.by { verStr =>
+        (
+          BigInt(verStr.major),
+          verStr.minor.map(BigInt(_)),
+          verStr.patch.map(BigInt(_)),
+          Part.fromStrings(verStr.additional),
+          Part.fromStrings(verStr.build.toList.flatMap(_.value.split("[^\\w]"))),
+          verStr.variant.map(_.value)
+        )
       }
     }
 

@@ -16,13 +16,13 @@ object Utils {
 
   def extractVersion(name: String): Option[NameAndVersion] = name match {
     case DefaultJdk.Before9Pattern(major, minor, patch) =>
-      (name, VerStr(major, Option(minor), Option(patch))).some
+      (name, VerStr.majorMinorPatch(major, Option(minor), Option(patch))).some
     case DefaultJdk.From9Pattern(major, minor, patch) =>
-      (name, VerStr(major, Option(minor), Option(patch))).some
+      (name, VerStr.majorMinorPatch(major, Option(minor), Option(patch))).some
     case DefaultJdk.From9PatternWithOnlyVersion(major) =>
-      (name, VerStr(major, None, None)).some
+      (name, VerStr.majorMinorPatch(major, None, None)).some
     case DefaultJdk.Before9AdoptOpenJdkPattern(major) =>
-      (name, VerStr(major, None, None)).some
+      (name, VerStr.majorMinorPatch(major, None, None)).some
     case _ =>
       none[NameAndVersion]
   }
@@ -30,25 +30,35 @@ object Utils {
   def extractCoursierJavaVersion(name: String): Option[NameAndVersion] =
     name match {
       case Coursier.TemurinPattern(_, major, minor, patch) =>
-        (name, VerStr(major, Option(minor), Option(patch))).some
+        (name, VerStr.majorMinorPatch(major, Option(minor), Option(patch))).some
       case Coursier.AdoptOpenJdkPattern(major, minor, patch) =>
-        (name, VerStr(major, Option(minor), Option(patch))).some
+        (name, VerStr.majorMinorPatch(major, Option(minor), Option(patch))).some
       case Coursier.ZuluOpenJdkPattern(major, minor, patch) =>
-        (name, VerStr(major, Option(minor), Option(patch))).some
+        (name, VerStr.majorMinorPatch(major, Option(minor), Option(patch))).some
       case Coursier.AmazonCorrettoOpenJdkPattern(
              major,
              minor,
              _ // patch
            ) =>
-        (name, VerStr(major, Option(minor), none)).some
+        (name, VerStr.majorMinorPatch(major, Option(minor), none)).some
       case _ =>
         none[NameAndVersion]
     }
 
   def extractSdkManJavaVersion(name: String): Option[NameAndVersion] =
     name match {
-      case SdkMan.SdkManJdkPattern(major, minor, patch) =>
-        (name, VerStr(major, Option(minor), Option(patch))).some
+      case SdkMan.SdkManJdkPattern(major, minor, patch, additional, variant, build) =>
+        (
+          name,
+          VerStr(
+            major,
+            Option(minor),
+            Option(patch),
+            additional.split("\\.").toList.filter(_.nonEmpty),
+            Option(variant).map(VerStr.Variant(_)),
+            Option(build).map(VerStr.Build(_))
+          )
+        ).some
       case _ =>
         none[NameAndVersion]
     }
@@ -63,7 +73,7 @@ object Utils {
       .map(line => if (line.endsWith("/")) line.dropRight(1) else line)
       .map(versionExtractor)
       .foldLeft(List.empty[NameAndVersion]) {
-        case (acc, Some(x @ (_, VerStr(v, _, _)))) if v === javaMajorVersion.value.toString =>
+        case (acc, Some(x @ (_, version))) if version.major === javaMajorVersion.value.toString =>
           acc :+ x
         case (acc, _) =>
           acc

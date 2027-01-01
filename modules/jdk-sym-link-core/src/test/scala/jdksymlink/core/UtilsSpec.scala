@@ -49,6 +49,10 @@ object UtilsSpec extends Properties {
       "names should sort the JDKs when the patch of a JDK is larger than Int.MaxValue",
       testNamesLargeNumber
     ),
+    example(
+      "names should sort the JDKs by the additional components and the build number",
+      testNamesFullVersion
+    ),
   )
 
   private def genNumber: Gen[String] = Gen.int(Range.linear(0, 999)).map(_.toString)
@@ -61,7 +65,7 @@ object UtilsSpec extends Properties {
     major <- Gen.int(Range.linear(1, 99)).map(_.toString)
     minor <- genNumber.option
     patch <- minor.fold(Gen.constant(none[String]))(_ => genNumber.option)
-  } yield VerStr(major, minor, patch)
+  } yield VerStr.majorMinorPatch(major, minor, patch)
 
   private def renderVersion(version: VerStr): String =
     (version.major :: version.minor.toList ++ version.patch.toList).mkString(".")
@@ -75,7 +79,7 @@ object UtilsSpec extends Properties {
     vendor     <- genVendor.log("vendor")
   } yield {
     val name = s"${renderVersion(version)}${additional.fold("")("." + _)}-$vendor"
-    Utils.extractSdkManJavaVersion(name) ==== Some((name, version))
+    Utils.extractSdkManJavaVersion(name) ==== Some((name, version.copy(additional = additional.toList)))
   }
 
   def testExtractSdkManJavaVersionInvalid: Result =
@@ -97,34 +101,42 @@ object UtilsSpec extends Properties {
                     .patch
                     .fold(Gen.constant(List.empty[String]))(_ => genNumber.list(Range.linear(0, 3)))
                     .log("additional")
-    variant    <- Gen.element1("", "-fx", "-crac").log("variant")
+    variant    <- Gen.element1("fx", "crac", "fx-crac").option.log("variant")
     build      <- Gen
-                    .choice1(
-                      Gen.constant(""),
-                      genNumber.map("+" + _),
-                      genNumber.map(n => s"+$n.1"),
-                      genNumber.map("+ea." + _)
-                    )
+                    .choice1(genNumber, genNumber.map(n => s"$n.1"), genNumber.map("ea." + _))
+                    .option
                     .log("build")
     vendor     <- genVendor.log("vendor")
   } yield {
-    val name = s"${(renderVersion(version) :: additional).mkString(".")}$variant$build-$vendor"
-    Utils.extractSdkManJavaVersion(name) ==== Some((name, version))
+    val components = (renderVersion(version) :: additional).mkString(".")
+    val name       = s"$components${variant.fold("")("-" + _)}${build.fold("")("+" + _)}-$vendor"
+    val expected   = version.copy(
+      additional = additional,
+      variant = variant.map(VerStr.Variant(_)),
+      build = build.map(VerStr.Build(_))
+    )
+    Utils.extractSdkManJavaVersion(name) ==== Some((name, expected))
   }
 
   def testExtractSdkManJavaVersionPublished: Result =
     Result.all(
       List(
-        ("8.0.504+1-zulu", VerStr("8", "0".some, "504".some)),
-        ("11.0.32.1+1-tem", VerStr("11", "0".some, "32".some)),
-        ("17.0.21.0+9-tem", VerStr("17", "0".some, "21".some)),
-        ("21.0.13.1+2-tem", VerStr("21", "0".some, "13".some)),
-        ("25.0.5.1+2-tem", VerStr("25", "0".some, "5".some)),
-        ("11.0.33.1.1-amzn", VerStr("11", "0".some, "33".some)),
-        ("17.0.21.0-fx+3.1-zulu", VerStr("17", "0".some, "21".some)),
-        ("17.0.21.1.1-crac+1-zulu", VerStr("17", "0".some, "21".some)),
-        ("26.0.2.0-fx-zulu", VerStr("26", "0".some, "2".some)),
-        ("28.0.0.0+ea.29-open", VerStr("28", "0".some, "0".some)),
+        ("8.0.504+1-zulu", VerStr("8", "0".some, "504".some, List.empty, none, VerStr.Build("1").some)),
+        ("11.0.32.1+1-tem", VerStr("11", "0".some, "32".some, List("1"), none, VerStr.Build("1").some)),
+        ("17.0.21.0+9-tem", VerStr("17", "0".some, "21".some, List("0"), none, VerStr.Build("9").some)),
+        ("21.0.13.1+2-tem", VerStr("21", "0".some, "13".some, List("1"), none, VerStr.Build("2").some)),
+        ("25.0.5.1+2-tem", VerStr("25", "0".some, "5".some, List("1"), none, VerStr.Build("2").some)),
+        ("11.0.33.1.1-amzn", VerStr("11", "0".some, "33".some, List("1", "1"), none, none)),
+        (
+          "17.0.21.0-fx+3.1-zulu",
+          VerStr("17", "0".some, "21".some, List("0"), VerStr.Variant("fx").some, VerStr.Build("3.1").some)
+        ),
+        (
+          "17.0.21.1.1-crac+1-zulu",
+          VerStr("17", "0".some, "21".some, List("1", "1"), VerStr.Variant("crac").some, VerStr.Build("1").some)
+        ),
+        ("26.0.2.0-fx-zulu", VerStr("26", "0".some, "2".some, List("0"), VerStr.Variant("fx").some, none)),
+        ("28.0.0.0+ea.29-open", VerStr("28", "0".some, "0".some, List("0"), none, VerStr.Build("ea.29").some)),
       ).map {
         case (name, expected) =>
           Utils.extractSdkManJavaVersion(name) ==== Some((name, expected))
@@ -134,10 +146,10 @@ object UtilsSpec extends Properties {
   def testExtractSdkManJavaVersionNonNumeric: Result =
     Result.all(
       List(
-        ("25.r25-mandrel", VerStr("25", none, none)),
-        ("27.ea.22-open", VerStr("27", none, none)),
-        ("25.0.r25-nik", VerStr("25", "0".some, none)),
-        ("25.0.2.r25-mandrel", VerStr("25", "0".some, "2".some)),
+        ("25.r25-mandrel", VerStr("25", none, none, List("r25"), none, none)),
+        ("27.ea.22-open", VerStr("27", none, none, List("ea", "22"), none, none)),
+        ("25.0.r25-nik", VerStr("25", "0".some, none, List("r25"), none, none)),
+        ("25.0.2.r25-mandrel", VerStr("25", "0".some, "2".some, List("r25"), none, none)),
       ).map {
         case (name, expected) =>
           Utils.extractSdkManJavaVersion(name) ==== Some((name, expected))
@@ -161,6 +173,11 @@ object UtilsSpec extends Properties {
   def testNamesLargeNumber: Result =
     namesOf(21, List("21.0.99999999999-tem", "21.0.2147483648-tem", "21.0.2-tem")) ====
       List("21.0.2-tem", "21.0.2147483648-tem", "21.0.99999999999-tem")
+
+  /* `ls` lists 21.0.13.1+10-tem before 21.0.13.1+2-tem, and 21.0.13.10+1-tem before 21.0.13.2+1-tem. */
+  def testNamesFullVersion: Result =
+    namesOf(21, List("21.0.13.10+1-tem", "21.0.13.2+1-tem", "21.0.13.1+10-tem", "21.0.13.1+2-tem")) ====
+      List("21.0.13.1+2-tem", "21.0.13.1+10-tem", "21.0.13.2+1-tem", "21.0.13.10+1-tem")
 
   private def namesOf(javaMajorVersion: Int, dirNames: List[String]): List[String] =
     withTempDir { dir =>
