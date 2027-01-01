@@ -149,13 +149,18 @@ object JdkSymLink {
                     case None | Some("c") | Some("C") =>
                       effectOf(none[Int])
                     case Some(choice) =>
-                      if (isNonNegativeNumber(choice) && choice.toInt < length)
-                        effectOf(choice.toInt.some)
-                      else
-                        putStrLn(
-                          """Please enter a number on the list:
-                            |(or [c] for cancellation)""".stripMargin
-                        ) *> getAnswer(length)
+                      Option
+                        .when(isNonNegativeNumber(choice))(choice)
+                        .flatMap(_.toIntOption)
+                        .filter(_ < length) match {
+                        case Some(index) =>
+                          effectOf(index.some)
+                        case None =>
+                          putStrLn(
+                            """Please enter a number on the list:
+                              |(or [c] for cancellation)""".stripMargin
+                          ) *> getAnswer(length)
+                      }
                   }
       } yield answer
 
