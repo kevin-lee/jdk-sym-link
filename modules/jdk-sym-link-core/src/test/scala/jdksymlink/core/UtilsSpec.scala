@@ -6,6 +6,8 @@ import hedgehog.runner.*
 import jdksymlink.core.data.*
 
 import java.nio.file.{Files, Path as NioPath}
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 /** @author Kevin Lee
   * @since 2026-12-31
@@ -52,6 +54,50 @@ object UtilsSpec extends Properties {
     example(
       "names should sort the JDKs by the additional components and the build number",
       testNamesFullVersion
+    ),
+    example(
+      "extractVersion should extract the version from the JDK names with up to 3 version components",
+      testExtractVersion
+    ),
+    example(
+      "extractVersion should return None for a name which is not a supported JDK name",
+      testExtractVersionInvalid
+    ),
+    property(
+      "extractVersion should extract every version component from <name>-<version>[-<suffix>].jdk",
+      testExtractVersionAdditional
+    ),
+    property(
+      "parseReleaseVersion should parse <major>[.<minor>[.<patch>[.<additional>]*]]",
+      testParseReleaseVersion
+    ),
+    example(
+      "parseReleaseVersion should parse the version of Java 8 and before, and ignore the text after the version",
+      testParseReleaseVersionExamples
+    ),
+    example(
+      "parseReleaseVersion should return None for a text which is not a version",
+      testParseReleaseVersionInvalid
+    ),
+    example(
+      "extractJdkVersion should use the version in the release file for any folder name",
+      testExtractJdkVersionRelease
+    ),
+    example(
+      "extractJdkVersion should use the folder name when the release file gives no version",
+      testExtractJdkVersionFallback
+    ),
+    example(
+      "extractJdkVersion should ignore a JRE and a folder without a version",
+      testExtractJdkVersionNotJdk
+    ),
+    example(
+      "extractJdkVersion should ignore a symbolic link unless its name ends with .jdk",
+      testExtractJdkVersionSymLink
+    ),
+    example(
+      "names with extractJdkVersion should list the JDKs of every vendor in the order of the real version",
+      testNamesJdk
     ),
   )
 
@@ -179,6 +225,150 @@ object UtilsSpec extends Properties {
     namesOf(21, List("21.0.13.10+1-tem", "21.0.13.2+1-tem", "21.0.13.1+10-tem", "21.0.13.1+2-tem")) ====
       List("21.0.13.1+2-tem", "21.0.13.1+10-tem", "21.0.13.2+1-tem", "21.0.13.10+1-tem")
 
+  def testExtractVersion: Result =
+    Result.all(
+      List(
+        ("jdk1.8.0_202.jdk", VerStr.majorMinorPatch("8", "0".some, "202".some)),
+        ("adoptopenjdk-8.jdk", VerStr.majorMinorPatch("8", none, none)),
+        ("jdk-11.jdk", VerStr.majorMinorPatch("11", none, none)),
+        ("temurin-17.jdk", VerStr.majorMinorPatch("17", none, none)),
+        ("jdk-11.0.jdk", VerStr.majorMinorPatch("11", "0".some, none)),
+        ("jdk-11.0.16.jdk", VerStr.majorMinorPatch("11", "0".some, "16".some)),
+        ("jdk-11.0.16-foo.jdk", VerStr.majorMinorPatch("11", "0".some, "16".some)),
+      ).map { case (name, expected) => Utils.extractVersion(name) ==== Some((name, expected)) }
+    )
+
+  def testExtractVersionInvalid: Result =
+    Result.all(
+      List("", "jdk17", "openjdk.jdk", "jdk-11.0.16", "zulu-8.jre", "jdk-11..1.jdk", "jdk-11.0.16.1.jdk.jdk").map {
+        name => Utils.extractVersion(name) ==== None
+      }
+    )
+
+  private def genVersionWithAdditional: Gen[VerStr] = for {
+    version    <- genVersion
+    additional <- version
+                    .patch
+                    .fold(Gen.constant(List.empty[String]))(_ => genNumber.list(Range.linear(0, 3)))
+  } yield version.copy(additional = additional)
+
+  private def renderComponents(version: VerStr): String =
+    (renderVersion(version) :: version.additional).mkString(".")
+
+  def testExtractVersionAdditional: Property = for {
+    version <- genVersionWithAdditional.log("version")
+    vendor  <- Gen.element1("jdk", "sapmachine", "temurin", "zulu").log("vendor")
+    suffix  <- Gen.element1("foo", "full").option.log("suffix")
+  } yield {
+    val name = s"$vendor-${renderComponents(version)}${suffix.fold("")("-" + _)}.jdk"
+    Utils.extractVersion(name) ==== Some((name, version))
+  }
+
+  /* 1.<n> is the old form of Java <n>, which testParseReleaseVersionExamples tests. */
+  def testParseReleaseVersion: Property = for {
+    version <- genVersionWithAdditional.map(v => if (v.major === "1") v.copy(major = "9") else v).log("version")
+  } yield Utils.parseReleaseVersion(renderComponents(version)) ==== Some(version)
+
+  def testParseReleaseVersionExamples: Result =
+    Result.all(
+      List(
+        ("1.8.0_292", VerStr.majorMinorPatch("8", "0".some, "292".some)),
+        ("1.8.0", VerStr.majorMinorPatch("8", "0".some, none)),
+        ("1.8.0_345-beta", VerStr.majorMinorPatch("8", "0".some, "345".some)),
+        ("11.0.16.1", VerStr("11", "0".some, "16".some, List("1"), none, none)),
+        ("27-ea", VerStr.majorMinorPatch("27", none, none)),
+      ).map { case (text, expected) => Utils.parseReleaseVersion(text) ==== Some(expected) }
+    )
+
+  def testParseReleaseVersionInvalid: Result =
+    Result.all(
+      List("", "unknown", "17.", "17..1", "-17", "1.8.0_").map { text =>
+        Utils.parseReleaseVersion(text) ==== None
+      }
+    )
+
+  private val version110161 = VerStr("11", "0".some, "16".some, List("1"), none, none)
+
+  def testExtractJdkVersionRelease: Result =
+    withTempDir { dir =>
+      Result.all(
+        List(
+          ("amazon-corretto-11.jdk", "JAVA_VERSION=\"11.0.16.1\"", version110161),
+          ("jdk.jdk", "IMPLEMENTOR=\"Foo\"\nJAVA_VERSION=\"11.0.16.1\"\nOS_NAME=\"Darwin\"", version110161),
+          ("graalvm-ce-java11-22.3.1", "JAVA_VERSION=11.0.16.1", version110161),
+          ("jdk-1.8.jdk", "JAVA_VERSION=\"1.8.0_381\"", VerStr.majorMinorPatch("8", "0".some, "381".some)),
+          ("temurin-11.jdk", "JAVA_VERSION=\"11.0.16.1\"", version110161),
+        ).map {
+          case (name, release, expected) =>
+            createJdk(dir, name, release)
+            Utils.extractJdkVersion(dir.toFile)(name) ==== Some((name, expected))
+        }
+      )
+    }
+
+  def testExtractJdkVersionFallback: Result =
+    withTempDir { dir =>
+      val name              = "jdk-11.0.16.1.jdk"
+      val expected          = Some((name, version110161))
+      Files.createDirectory(dir.resolve(name))
+      val withoutRelease    = Utils.extractJdkVersion(dir.toFile)(name)
+      val withBadRelease    = List("", "JAVA_VERSION=\"unknown\"", "JAVA_VERSION_DATE=\"2022-08-12\"").map { release =>
+        createJdk(dir, name, release)
+        Utils.extractJdkVersion(dir.toFile)(name) ==== expected
+      }
+      /* This is not valid UTF-8. */
+      Files.write(releaseFile(dir, name), Array[Byte](-1, -2, -1))
+      val withBinaryRelease = Utils.extractJdkVersion(dir.toFile)(name)
+      Result.all((withoutRelease ==== expected) :: (withBinaryRelease ==== expected) :: withBadRelease)
+    }
+
+  def testExtractJdkVersionNotJdk: Result =
+    withTempDir { dir =>
+      createJdk(dir, "zulu-8.jre", "JAVA_VERSION=\"1.8.0_292\"")
+      Files.createDirectory(dir.resolve("something"))
+      Result.all(
+        List("zulu-8.jre", "something").map(name => Utils.extractJdkVersion(dir.toFile)(name) ==== None)
+      )
+    }
+
+  /* slink creates links such as jdk11 in the same folder. If it lists them, it can create a link to itself. */
+  def testExtractJdkVersionSymLink: Result =
+    withTempDir { dir =>
+      createJdk(dir, "temurin-11.jdk", "JAVA_VERSION=\"11.0.16.1\"")
+      List("jdk11", "openjdk.jdk").foreach { link =>
+        Files.createSymbolicLink(dir.resolve(link), dir.resolve("temurin-11.jdk"))
+      }
+      Result.all(
+        List(
+          Utils.extractJdkVersion(dir.toFile)("jdk11") ==== None,
+          Utils.extractJdkVersion(dir.toFile)("openjdk.jdk") ==== Some(("openjdk.jdk", version110161)),
+        )
+      )
+    }
+
+  def testNamesJdk: Result =
+    withTempDir { dir =>
+      createJdk(dir, "amazon-corretto-11.jdk", "JAVA_VERSION=\"11.0.16.1\"")
+      createJdk(dir, "temurin-11.jdk", "JAVA_VERSION=\"11.0.9\"")
+      createJdk(dir, "temurin-17.jdk", "JAVA_VERSION=\"17.0.4.1\"")
+      Files.createDirectory(dir.resolve("jdk-11.0.16.jdk"))
+      Files.createSymbolicLink(dir.resolve("jdk11"), dir.resolve("temurin-11.jdk"))
+      Utils
+        .names(JavaMajorVersion(11), dir.toFile, Utils.extractJdkVersion(dir.toFile))
+        .map { case (name, _) => name } ====
+        List("temurin-11.jdk", "jdk-11.0.16.jdk", "amazon-corretto-11.jdk")
+    }
+
+  private def releaseFile(baseDir: NioPath, name: String): NioPath =
+    baseDir.resolve(name).resolve("Contents/Home/release")
+
+  private def createJdk(baseDir: NioPath, name: String, release: String): Unit = {
+    val file = releaseFile(baseDir, name)
+    Files.createDirectories(file.getParent)
+    Files.writeString(file, release)
+    ()
+  }
+
   private def namesOf(javaMajorVersion: Int, dirNames: List[String]): List[String] =
     withTempDir { dir =>
       dirNames.foreach(name => Files.createDirectory(dir.resolve(name)))
@@ -191,8 +381,8 @@ object UtilsSpec extends Properties {
     val dir = Files.createTempDirectory("jdk-sym-link-test")
     try f(dir)
     finally {
-      dir.toFile.listFiles.foreach(file => Files.delete(file.toPath))
-      Files.delete(dir)
+      /* Files.walk does not follow symbolic links. */
+      Using.resource(Files.walk(dir))(_.iterator.asScala.toList).reverse.foreach(Files.delete)
     }
   }
 
