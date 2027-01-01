@@ -45,6 +45,10 @@ object UtilsSpec extends Properties {
       "names should sort the JDKs when the minor or patch of a JDK is not a number",
       testNamesNonNumeric
     ),
+    example(
+      "names should sort the JDKs when the patch of a JDK is larger than Int.MaxValue",
+      testNamesLargeNumber
+    ),
   )
 
   private def genNumber: Gen[String] = Gen.int(Range.linear(0, 999)).map(_.toString)
@@ -153,6 +157,10 @@ object UtilsSpec extends Properties {
   def testNamesNonNumeric: Result =
     namesOf(25, List("25.0.5.1+2-tem", "25.0.2-graalce", "25.r25-mandrel")) ====
       List("25.r25-mandrel", "25.0.2-graalce", "25.0.5.1+2-tem")
+
+  def testNamesLargeNumber: Result =
+    namesOf(21, List("21.0.99999999999-tem", "21.0.2147483648-tem", "21.0.2-tem")) ====
+      List("21.0.2-tem", "21.0.2147483648-tem", "21.0.99999999999-tem")
 
   private def namesOf(javaMajorVersion: Int, dirNames: List[String]): List[String] =
     withTempDir { dir =>
